@@ -60,9 +60,15 @@ public final class BanTracker
         event.getServerKickReason().ifPresent(reason ->
         {
             checked.add(uuid);
-            readBan(reason).ifPresentOrElse(
-                record -> bans.put(uuid, record),
-                () -> bans.remove(uuid));
+            readBan(reason).ifPresentOrElse(record ->
+            {
+                bans.put(uuid, record);
+                // Velocity would also print "You were kicked from main: <reason>". We show the
+                // message ourselves on arrival in limbo, so keep the redirect but silence that line.
+                if (event.getResult() instanceof KickedFromServerEvent.RedirectPlayer redirect)
+                    event.setResult(KickedFromServerEvent.RedirectPlayer.create(redirect.getServer(), Component.empty()));
+            },
+            () -> bans.remove(uuid));
         });
     }
 
