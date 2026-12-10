@@ -1,6 +1,9 @@
 package me.totalfreedom.tfappeal;
 
 import com.google.inject.Inject;
+
+import com.velocitypowered.api.command.CommandManager;
+import com.velocitypowered.api.event.EventManager;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.plugin.Plugin;
@@ -31,16 +34,26 @@ public final class TFAppeal
     public void onProxyInitialize(final ProxyInitializeEvent event)
     {
         final AppealSettings settings;
+        final AppealStore appealStore;
         try
         {
             settings = AppealSettings.load(dataDirectory);
+            appealStore = AppealStore.load(dataDirectory);
         }
         catch (IOException ex)
         {
-            logger.error("Could not load config.properties; TFAppeal is disabled", ex);
+            logger.error("Could not load config.properties or appeals.json; TFAppeal is disabled", ex);
             return;
         }
 
-        proxy.getEventManager().register(this, new BanTracker(logger, settings));
+        final BanTracker banTracker = new BanTracker(logger, settings);
+        final Command_appeal command = new Command_appeal(logger, settings, banTracker, appealStore, new ForumClient(settings));
+
+        final EventManager eventManager = proxy.getEventManager();
+        eventManager.register(this, banTracker);
+        eventManager.register(this, command);
+
+        final CommandManager commandManager = proxy.getCommandManager();
+        commandManager.register(commandManager.metaBuilder("appeal").plugin(this).build(), command);
     }
 }

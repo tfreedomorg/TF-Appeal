@@ -6,10 +6,11 @@ import java.io.Reader;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.Properties;
 
-public record AppealSettings(String mainServer, String limboServer, URI forumUrl)
+public record AppealSettings(String mainServer, String limboServer, URI forumUrl, Duration minimumWait)
 {
     public static AppealSettings load(final Path dataDirectory) throws IOException
     {
@@ -32,6 +33,7 @@ public record AppealSettings(String mainServer, String limboServer, URI forumUrl
         return new AppealSettings(
             properties.getProperty("main_server", "main").strip(),
             properties.getProperty("limbo_server", "limbo").strip(),
-            URI.create(properties.getProperty("forum_url", "https://forum.tfreedom.org").strip()));
+            URI.create(properties.getProperty("forum_url", "https://forum.tfreedom.org").strip()),
+            Duration.ofMinutes(Long.parseLong(properties.getProperty("min_wait_minutes", "10").strip())));
     }
 }
