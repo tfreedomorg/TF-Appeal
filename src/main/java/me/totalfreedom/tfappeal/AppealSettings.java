@@ -10,7 +10,8 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Properties;
 
-public record AppealSettings(String mainServer, String limboServer, URI forumUrl, Duration minimumWait)
+public record AppealSettings(String mainServer, String limboServer, URI forumUrl, Duration minimumWait,
+                             String apiKey, String apiUsername, int categoryId, int maxAppealsPerHour)
 {
     public static AppealSettings load(final Path dataDirectory) throws IOException
     {
@@ -34,6 +35,26 @@ public record AppealSettings(String mainServer, String limboServer, URI forumUrl
             properties.getProperty("main_server", "main").strip(),
             properties.getProperty("limbo_server", "limbo").strip(),
             URI.create(properties.getProperty("forum_url", "https://forum.tfreedom.org").strip()),
-            Duration.ofMinutes(Long.parseLong(properties.getProperty("min_wait_minutes", "10").strip())));
+            Duration.ofMinutes(Long.parseLong(properties.getProperty("min_wait_minutes", "10").strip())),
+            properties.getProperty("api_key", "").strip(),
+            properties.getProperty("api_username", "").strip(),
+            Integer.parseInt(properties.getProperty("category_id", "0").strip()),
+            Integer.parseInt(properties.getProperty("max_appeals_per_hour", "5").strip()));
+    }
+
+    public boolean isForumConfigured()
+    {
+        return !apiKey.isEmpty() && !apiUsername.isEmpty() && categoryId > 0;
+    }
+
+    /**
+     * Leaves the API key out. A record's default toString prints every field, so logging these
+     * settings anywhere would otherwise write the key into the proxy log.
+     */
+    @Override
+    public String toString()
+    {
+        return String.format("AppealSettings[mainServer=%s, limboServer=%s, forumUrl=%s, minimumWait=%s, apiUsername=%s, categoryId=%d, maxAppealsPerHour=%d]",
+            mainServer, limboServer, forumUrl, minimumWait, apiUsername, categoryId, maxAppealsPerHour);
     }
 }

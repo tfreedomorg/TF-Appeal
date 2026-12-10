@@ -48,9 +48,16 @@ public final class AppealSession
                                     .toList();
     }
 
-    public synchronized String answerFor(final AppealQuestion question)
+    /**
+     * The answer to the question with this key, as people should read it (choices spelled out).
+     * Empty if that question doesn't apply or hasn't been answered. A stale answer, e.g. a rule
+     * given before going back and switching from c to e, is never returned.
+     */
+    public synchronized Optional<String> answerFor(final String key)
     {
-        return answers.get(question.key());
+        return applicableQuestions().filter(question -> question.key().equals(key) && answers.containsKey(key))
+                                    .findFirst()
+                                    .map(question -> question.describe(answers.get(key)));
     }
 
     /** Answers the current question. False if the form is complete or the answer isn't acceptable. */

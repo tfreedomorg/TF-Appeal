@@ -51,13 +51,13 @@ public record AppealQuestion(String key, String label, String prompt, List<Appea
                       .findFirst();
     }
 
-    /** A stored answer as people should read it: "c) I broke a rule and the ban was fair" rather than "c". */
+    /** A stored answer as people should read it: "c) I did violate one of the conduct rules..." rather than "c". */
     public String describe(final String answer)
     {
         return choices.stream()
                       .filter(choice -> choice.answer().equals(answer))
                       .findFirst()
-                      .map(choice -> String.format("%s) %s", choice.answer(), choice.label()))
+                      .map(choice -> String.format("%s. %s", choice.answer(), choice.label()))
                       .orElse(answer);
     }
 }

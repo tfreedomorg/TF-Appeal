@@ -5,6 +5,7 @@ import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.proxy.Player;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
@@ -30,6 +31,7 @@ public final class Command_appeal implements SimpleCommand
     private final BanTracker banTracker;
     private final AppealStore appealStore;
     private final ForumClient forumClient;
+    private final AppealRateLimiter rateLimiter;
 
     public Command_appeal(final Logger logger, final AppealSettings settings, final BanTracker banTracker,
                           final AppealStore appealStore, final ForumClient forumClient)
@@ -39,6 +41,7 @@ public final class Command_appeal implements SimpleCommand
         this.banTracker = banTracker;
         this.appealStore = appealStore;
         this.forumClient = forumClient;
+        this.rateLimiter = new AppealRateLimiter(settings.maxAppealsPerHour());
     }
 
     /**
@@ -136,25 +139,25 @@ public final class Command_appeal implements SimpleCommand
         forumClient.isTopicOpen(previous.topicId())
                    .whenComplete((open, error) ->
                    {
-                        if (error != null)
-                        {
-                            logger.warn("Could not check appeal topic {}", previous.topicId(), error);
-                            player.sendMessage(Component.text("The forum can't be reached right now. Try again in a few minutes.",
-                                NamedTextColor.RED));
-                            return;
-                        }
+                    if (error != null)
+                    {
+                        logger.warn("Could not check appeal topic {}", previous.topicId(), error);
+                        player.sendMessage(Component.text("The forum can't be reached right now. Try again in a few minutes.",
+                            NamedTextColor.RED));
+                        return;
+                    }
 
-                        if (open)
-                        {
-                            final String url = settings.forumUrl().resolve(String.format("/t/%d", previous.topicId())).toString();
-                            player.sendMessage(Component.text("You already have an open appeal. Staff will close it once they've decided: ",
-                                    NamedTextColor.YELLOW)
-                                .append(Component.text(url, NamedTextColor.AQUA)
-                                                 .clickEvent(ClickEvent.openUrl(url))));
-                            return;
-                        }
+                    if (open)
+                    {
+                        final String url = settings.forumUrl().resolve(String.format("/t/%d", previous.topicId())).toString();
+                        player.sendMessage(Component.text("You already have an open appeal. Staff will close it once they've decided: ",
+                                NamedTextColor.YELLOW)
+                            .append(Component.text(url, NamedTextColor.AQUA)
+                                             .clickEvent(ClickEvent.openUrl(url))));
+                        return;
+                    }
 
-                        begin(player, ban);
+                    begin(player, ban);
                    });
     }
 
@@ -175,7 +178,80 @@ public final class Command_appeal implements SimpleCommand
             return;
         }
 
-        // Posting to the forum will come later
-        player.sendMessage(Component.text("Submitting isn't hooked up yet!", NamedTextColor.GRAY));
+        if (!settings.isForumConfigured())
+        {
+            logger.error("Can't post {}'s appeal: api_key, api_username, or category_id is missing from config.properties",
+                player.getUsername());
+            player.sendMessage(Component.text("Appeals can't be posted right now. Please let staff know.", NamedTextColor.RED));
+            return;
+        }
+
+        final Instant submittedAt = Instant.now();
+        if (!rateLimiter.tryAcquire(submittedAt))
+        {
+            logger.warn("Appeal limit of {} per hour reached; refused {}'s appeal. If this keeps happening, it may be a bot flood.",
+                settings.maxAppealsPerHour(), player.getUsername());
+            player.sendMessage(Component.text("A lot of appeals are being posted right now. Your answers are saved, so try [Submit] again later.",
+                NamedTextColor.YELLOW));
+            return;
+        }
+
+        // Taking the session out first means a second [Submit] click while this one posts does nothing
+        if (!sessions.remove(player.getUniqueId(), session))
+        {
+            rateLimiter.release(submittedAt);
+            return;
+        }
+
+        player.sendMessage(Component.text("Posting your appeal...", NamedTextColor.GRAY));
+        forumClient.createTopic(AppealPost.title(player, session, submittedAt), AppealPost.body(player, session))
+                   .whenComplete((topicId, error) ->
+                   {
+                    if (error != null)
+                    {
+                        logger.error("Could not post {}'s appeal", player.getUsername(), error);
+                        rateLimiter.release(submittedAt);
+                        // Put the answers back so the player can press [Submit] again instead of starting over
+                        sessions.putIfAbsent(player.getUniqueId(), session);
+                        player.sendMessage(Component.text("Your appeal couldn't be posted. Try [Submit] again in a minute.",
+                            NamedTextColor.RED));
+                        AppealPrompts.show(player, session);
+                        return;
+                    }
+
+                    posted(player, topicId, submittedAt);
+                   });
+    }
+
+    private void posted(final Player player, final long topicId, final Instant submittedAt)
+    {
+        final String url = topicUrl(topicId);
+        try
+        {
+            appealStore.record(new StoredAppeal(player.getUniqueId(), player.getUsername(), topicId, submittedAt.getEpochSecond()));
+        }
+        catch (IOException ex)
+        {
+            logger.error("Posted appeal {} but could not save appeals.json, so this player can appeal again before it's closed", url, ex);
+        }
+
+        // The IP goes into the proxy log only, never the public post
+        logger.info("Posted appeal for {} ({}, {}): {}", player.getUsername(), player.getUniqueId(),
+            player.getRemoteAddress().getAddress().getHostAddress(), url);
+        player.sendMessage(Component.text("Your appeal was posted: ", NamedTextColor.GREEN)
+                                    .append(link(url)));
+        player.sendMessage(Component.text("Staff will reply in that topic. To answer them, log in to the forum and reply there.",
+            NamedTextColor.GRAY));
+    }
+
+    private String topicUrl(final long topicId)
+    {
+        return settings.forumUrl().resolve(String.format("/t/%d", topicId)).toString();
+    }
+
+    private static Component link(final String url)
+    {
+        return Component.text(url, NamedTextColor.AQUA)
+                        .clickEvent(ClickEvent.openUrl(url));
     }
 }

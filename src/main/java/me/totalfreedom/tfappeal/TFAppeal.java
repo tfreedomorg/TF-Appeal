@@ -46,6 +46,9 @@ public final class TFAppeal
             return;
         }
 
+        if (!settings.isForumConfigured())
+            logger.warn("api_key, api_username, or category_id is missing from config.properties; appeals can't be posted until they're set");
+
         final BanTracker banTracker = new BanTracker(logger, settings);
         final Command_appeal command = new Command_appeal(logger, settings, banTracker, appealStore, new ForumClient(settings));
 

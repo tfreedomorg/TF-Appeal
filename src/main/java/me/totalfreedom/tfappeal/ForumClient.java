@@ -38,6 +38,27 @@ public final class ForumClient
                          .thenApply(ForumClient::isOpen);
     }
 
+    /** Posts a new topic in the appeals category and completes with its topic ID. */
+    public CompletableFuture<Long> createTopic(final String title, final String body)
+    {
+        // Gson builds the JSON so quotes or backslashes in player text can't break the payload
+        final JsonObject payload = new JsonObject();
+        payload.addProperty("title", title);
+        payload.addProperty("raw", body);
+        payload.addProperty("category", settings.categoryId());
+
+        final HttpRequest request = HttpRequest.newBuilder(settings.forumUrl().resolve("/posts.json"))
+                                               .timeout(Duration.ofSeconds(15))
+                                               .header("Api-Key", settings.apiKey())
+                                               .header("Api-Username", settings.apiUsername())
+                                               .header("Content-Type", "application/json")
+                                               .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
+                                               .build();
+
+        return httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                         .thenApply(ForumClient::topicId);
+    }
+
     private static boolean isOpen(final HttpResponse<String> response)
     {
         // A deleted topic is 404 for anonymous readers; count that as closed
@@ -48,5 +69,16 @@ public final class ForumClient
 
         final JsonObject topic = JsonParser.parseString(response.body()).getAsJsonObject();
         return !topic.get("closed").getAsBoolean() && !topic.get("archived").getAsBoolean();
+    }
+
+    private static long topicId(final HttpResponse<String> response)
+    {
+        if (response.statusCode() != 200)
+            throw new IllegalStateException(String.format("Forum returned %d: %s", response.statusCode(), response.body()));
+
+        return JsonParser.parseString(response.body())
+                         .getAsJsonObject()
+                         .get("topic_id")
+                         .getAsLong();
     }
 }

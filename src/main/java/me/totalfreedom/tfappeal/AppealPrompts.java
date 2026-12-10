@@ -41,7 +41,7 @@ public final class AppealPrompts
         else if (!question.choices().isEmpty())
             question.choices()
                     .forEach(choice -> player.sendMessage(button(
-                        String.format("[%s] %s", choice.answer(), choice.label()),
+                        String.format("[%s] %s", choice.answer(), choice.buttonLabel()),
                         String.format("/appeal %s", choice.answer()),
                         NamedTextColor.AQUA)));
         else
@@ -61,10 +61,10 @@ public final class AppealPrompts
                                 .append(controls()));
     }
 
-    /** One line of the preview, e.g. "Why I think I was banned: c) I broke a rule and the ban was fair". */
+    /** One line of the preview, e.g. "Why I think I was banned: c. I did violate". */
     private static Component answerLine(final AppealSession session, final AppealQuestion question)
     {
-        final String answer = question.describe(session.answerFor(question));
+        final String answer = session.answerFor(question.key()).orElse("");
         return Component.text(String.format("%s: ", question.label()), NamedTextColor.YELLOW)
                         .append(Component.text(answer, NamedTextColor.WHITE));
     }
